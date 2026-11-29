@@ -1,0 +1,76 @@
+package com.ninedots.asset_track_api.service;
+
+import com.ninedots.asset_track_api.dto.AssetResponse;
+import com.ninedots.asset_track_api.dto.PagedResponse;
+import com.ninedots.asset_track_api.exception.ApiException;
+import com.ninedots.asset_track_api.model.Asset;
+import com.ninedots.asset_track_api.repository.AssetRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class AssetService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "name", "serialTag", "status", "lastUpdatedAt");
+
+    private final AssetRepository assetRepository;
+
+    @Transactional(readOnly = true)
+    public PagedResponse<AssetResponse> getAssets(
+            int page,
+            int size,
+            String sortBy,
+            String sortDir,
+            String updatedSinceRaw
+    ) {
+        if (page < 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "page must be >= 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "size must be between 1 and 100");
+        }
+        if (!ALLOWED_SORT_FIELDS.contains(sortBy)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported sortBy field: " + sortBy);
+        }
+
+        Sort.Direction direction = "desc".equalsIgnoreCase(sortDir) ? Sort.Direction.DESC : Sort.Direction.ASC;
+        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
+
+        Page<Asset> assetsPage;
+        if (updatedSinceRaw != null && !updatedSinceRaw.isBlank()) {
+            Instant updatedSince = parseIsoUtcTimestamp(updatedSinceRaw.trim(), "updatedSince");
+            assetsPage = assetRepository.findByLastUpdatedAtAfter(updatedSince, pageable);
+        } else {
+            assetsPage = assetRepository.findAll(pageable);
+        }
+
+        return PagedResponse.from(assetsPage.map(AssetResponse::from));
+    }
+
+    public static Instant parseIsoUtcTimestamp(String value, String paramName) {
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException ignored) {
+            try {
+                return OffsetDateTime.parse(value).toInstant();
+            } catch (DateTimeParseException ex) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Invalid " + paramName + " timestamp '" + value + "'; expected ISO-8601 UTC format (e.g. 2026-11-24T11:20:00Z)"
+                );
+            }
+        }
+    }
+}
