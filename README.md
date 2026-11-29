@@ -16,17 +16,17 @@ All 10 seed assets (`AST-1001` through `AST-1010`) from the specification are al
 ## Running the Server
 
 ### Option 1: PostgreSQL (Default)
-Create a database named `asset_track` (or pass custom `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` environment variables):
+Create a database named `assettrackdb` (or pass custom `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` environment variables):
 
 ```powershell
-$env:DB_URL="jdbc:postgresql://localhost:5432/asset_track"
+$env:DB_URL="jdbc:postgresql://localhost:5432/assettrackdb"
 $env:DB_USERNAME="postgres"
 $env:DB_PASSWORD="postgres"
 .\gradlew.bat bootRun
 ```
 
 ### Option 2: Zero-Config Local File Relational DB (`local` profile)
-Run immediately without external database setup (persists to `./data/asset_track`):
+Run immediately without external database setup (persists to `./data/assettrackdb`):
 
 ```powershell
 .\gradlew.bat bootRun --args="--spring.profiles.active=local"
