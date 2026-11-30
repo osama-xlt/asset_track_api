@@ -15,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Set;
 
@@ -60,17 +62,24 @@ public class AssetService {
     }
 
     public static Instant parseIsoUtcTimestamp(String value, String paramName) {
+        String trimmed = value.trim();
         try {
-            return Instant.parse(value);
+            return Instant.parse(trimmed);
         } catch (DateTimeParseException ignored) {
-            try {
-                return OffsetDateTime.parse(value).toInstant();
-            } catch (DateTimeParseException ex) {
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "Invalid " + paramName + " timestamp '" + value + "'; expected ISO-8601 UTC format (e.g. 2026-11-24T11:20:00Z)"
-                );
-            }
+        }
+        try {
+            String offsetNormalized = trimmed.contains("T") ? trimmed.replace(' ', '+') : trimmed;
+            return OffsetDateTime.parse(offsetNormalized).toInstant();
+        } catch (DateTimeParseException ignored) {
+        }
+        try {
+            String localNormalized = trimmed.contains("T") ? trimmed : trimmed.replaceFirst(" ", "T");
+            return LocalDateTime.parse(localNormalized).toInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException ex) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid " + paramName + " timestamp '" + value + "'; expected ISO-8601 UTC format (e.g. 2026-11-24T11:20:00Z or 2026-11-30T00:37:09.000)"
+            );
         }
     }
 }

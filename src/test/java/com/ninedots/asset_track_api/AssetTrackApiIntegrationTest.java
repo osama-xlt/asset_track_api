@@ -222,7 +222,7 @@ class AssetTrackApiIntegrationTest {
                             .param("conditionStatus", "NEEDS_REPAIR")
                             .param("notes", "Coolant valve seepage observed.")
                             .param("gpsCoords", "37.7801,-122.4050")
-                            .param("clientTimestamp", "2026-11-29T11:00:00Z")
+                            .param("clientTimestamp", "2026-11-30T00:37:09.000")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector2))
                     .andReturn()
                     .getResponse()
