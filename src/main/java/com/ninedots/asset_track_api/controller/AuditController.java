@@ -2,6 +2,7 @@ package com.ninedots.asset_track_api.controller;
 
 import com.ninedots.asset_track_api.dto.AuditResponse;
 import com.ninedots.asset_track_api.dto.PagedResponse;
+import com.ninedots.asset_track_api.service.AssetService;
 import com.ninedots.asset_track_api.service.AuditService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -29,6 +30,7 @@ import java.util.UUID;
 public class AuditController {
 
     private final AuditService auditService;
+    private final AssetService assetService;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AuditResponse> submitAudit(
@@ -54,6 +56,11 @@ public class AuditController {
         );
 
         if (result.created()) {
+            assetService.updateAssetFromAudit(
+                    result.response().assetId(),
+                    result.response().conditionStatus(),
+                    result.response().serverReceivedAt()
+            );
             return ResponseEntity
                     .created(URI.create("/audits/" + result.response().auditId()))
                     .body(result.response());

@@ -4,6 +4,7 @@ import com.ninedots.asset_track_api.dto.AssetResponse;
 import com.ninedots.asset_track_api.dto.PagedResponse;
 import com.ninedots.asset_track_api.exception.ApiException;
 import com.ninedots.asset_track_api.model.Asset;
+import com.ninedots.asset_track_api.model.AssetStatus;
 import com.ninedots.asset_track_api.repository.AssetRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.Set;
 
 @Service
@@ -59,6 +61,51 @@ public class AssetService {
         }
 
         return PagedResponse.from(assetsPage.map(AssetResponse::from));
+    }
+
+    @Transactional
+    public AssetResponse updateAssetFromAudit(String assetId, String conditionStatus, Instant updatedAt) {
+        Asset asset = assetRepository.findById(assetId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Asset not found: " + assetId));
+
+        AssetStatus newStatus = resolveAssetStatus(conditionStatus, asset.getStatus());
+        Instant effectiveTimestamp = updatedAt != null ? updatedAt : Instant.now();
+
+        asset.setStatus(newStatus);
+        asset.setLastUpdatedAt(effectiveTimestamp);
+        Asset saved = assetRepository.save(asset);
+        return AssetResponse.from(saved);
+    }
+
+    public static AssetStatus resolveAssetStatus(String conditionStatus, AssetStatus fallbackStatus) {
+        if (conditionStatus == null || conditionStatus.isBlank()) {
+            return fallbackStatus;
+        }
+        String normalized = conditionStatus.trim()
+                .toUpperCase(Locale.ROOT)
+                .replaceAll("[\\s-]+", "_");
+
+        return switch (normalized) {
+            case "ACTIVE", "GOOD", "EXCELLENT", "FAIR", "OK", "OPERATIONAL", "NORMAL", "WORKING", "PASS", "PASSED", "HEALTHY" ->
+                    AssetStatus.ACTIVE;
+            case "MAINTENANCE", "NEEDS_MAINTENANCE", "MAINTENANCE_REQUIRED", "UNDER_MAINTENANCE",
+                 "NEEDS_REPAIR", "REPAIR", "REPAIR_REQUIRED", "POOR", "BAD", "CRITICAL",
+                 "DAMAGED", "FAULTY", "BROKEN", "DEFECTIVE", "FAIL", "FAILED", "WARNING" ->
+                    AssetStatus.MAINTENANCE;
+            case "RETIRED", "DECOMMISSIONED", "SCRAPPED", "DISPOSED", "OUT_OF_SERVICE", "INACTIVE", "OBSOLETE" ->
+                    AssetStatus.RETIRED;
+            default -> {
+                if (normalized.contains("RETIRE") || normalized.contains("DECOMMISSION") || normalized.contains("SCRAP")) {
+                    yield AssetStatus.RETIRED;
+                }
+                if (normalized.contains("MAINTENANCE") || normalized.contains("REPAIR")
+                        || normalized.contains("DAMAGE") || normalized.contains("CRITICAL")
+                        || normalized.contains("POOR") || normalized.contains("FAULT")) {
+                    yield AssetStatus.MAINTENANCE;
+                }
+                yield fallbackStatus;
+            }
+        };
     }
 
     public static Instant parseIsoUtcTimestamp(String value, String paramName) {

@@ -1,9 +1,15 @@
 package com.ninedots.asset_track_api;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ninedots.asset_track_api.model.Asset;
+import com.ninedots.asset_track_api.model.AssetStatus;
+import com.ninedots.asset_track_api.repository.AssetRepository;
 import com.ninedots.asset_track_api.repository.AuditRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -37,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @ActiveProfiles("test")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AssetTrackApiIntegrationTest {
 
     @Autowired
@@ -44,6 +51,9 @@ class AssetTrackApiIntegrationTest {
 
     @Autowired
     private AuditRepository auditRepository;
+
+    @Autowired
+    private AssetRepository assetRepository;
 
     private MockMvc mockMvc;
 
@@ -74,6 +84,7 @@ class AssetTrackApiIntegrationTest {
     }
 
     @Test
+    @Order(1)
     void authLoginRefreshAndTokenProtectionWorkCorrectly() throws Exception {
         // Invalid password returns 401
         mockMvc.perform(post("/auth/login")
@@ -121,6 +132,7 @@ class AssetTrackApiIntegrationTest {
     }
 
     @Test
+    @Order(2)
     void getAssetsSupportsPaginationAndUpdatedSinceDeltaSync() throws Exception {
         String token = loginAndGetAccessToken("inspector1", "password123");
 
@@ -157,6 +169,7 @@ class AssetTrackApiIntegrationTest {
     }
 
     @Test
+    @Order(3)
     void postAuditsIsIdempotentStoresPhotoAndSupportsFilteredVerification() throws Exception {
         String tokenInspector1 = loginAndGetAccessToken("inspector1", "password123");
         String tokenInspector2 = loginAndGetAccessToken("inspector2", "password123");
@@ -170,36 +183,45 @@ class AssetTrackApiIntegrationTest {
                 photoBytes
         );
 
-        // 1. Initial submission -> 201 Created, idempotentReplay=false
+        // 1. Initial submission -> 201 Created, idempotentReplay=false, updates AST-1001 status & lastUpdatedAt
         mockMvc.perform(multipart("/audits")
                         .file(photoFile)
                         .param("auditId", auditId1.toString())
                         .param("assetId", "AST-1001")
-                        .param("conditionStatus", "GOOD")
-                        .param("notes", "Pressure gauge normal at 115 PSI.")
+                        .param("conditionStatus", "MAINTENANCE")
+                        .param("notes", "Pressure relief valve needs servicing.")
                         .param("gpsCoords", "37.7749,-122.4194")
                         .param("clientTimestamp", "2026-11-29T10:15:30Z")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector1))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.auditId").value(auditId1.toString()))
                 .andExpect(jsonPath("$.assetId").value("AST-1001"))
-                .andExpect(jsonPath("$.conditionStatus").value("GOOD"))
+                .andExpect(jsonPath("$.conditionStatus").value("MAINTENANCE"))
                 .andExpect(jsonPath("$.idempotentReplay").value(false))
                 .andExpect(jsonPath("$.photoUrl").value("/audits/" + auditId1 + "/photo"));
 
-        // 2. Sequential retry with the exact same auditId -> 200 OK, idempotentReplay=true, no duplicate record
+        Asset updatedAsset1 = assetRepository.findById("AST-1001").orElseThrow();
+        assertThat(updatedAsset1.getStatus()).isEqualTo(AssetStatus.MAINTENANCE);
+        assertThat(updatedAsset1.getLastUpdatedAt()).isAfter(java.time.Instant.parse("2026-11-28T06:00:00Z"));
+        java.time.Instant firstAuditUpdatedAt = updatedAsset1.getLastUpdatedAt();
+
+        // 2. Sequential retry with the exact same auditId -> 200 OK, idempotentReplay=true, no duplicate record or asset re-mutation
         mockMvc.perform(multipart("/audits")
                         .file(photoFile)
                         .param("auditId", auditId1.toString())
                         .param("assetId", "AST-1001")
-                        .param("conditionStatus", "GOOD")
-                        .param("notes", "Pressure gauge normal at 115 PSI.")
+                        .param("conditionStatus", "RETIRED")
+                        .param("notes", "Pressure relief valve needs servicing.")
                         .param("gpsCoords", "37.7749,-122.4194")
                         .param("clientTimestamp", "2026-11-29T10:15:30Z")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.auditId").value(auditId1.toString()))
                 .andExpect(jsonPath("$.idempotentReplay").value(true));
+
+        Asset afterRetryAsset1 = assetRepository.findById("AST-1001").orElseThrow();
+        assertThat(afterRetryAsset1.getStatus()).isEqualTo(AssetStatus.MAINTENANCE);
+        assertThat(afterRetryAsset1.getLastUpdatedAt()).isEqualTo(firstAuditUpdatedAt);
 
         assertThat(auditRepository.findById(auditId1)).isPresent();
 
