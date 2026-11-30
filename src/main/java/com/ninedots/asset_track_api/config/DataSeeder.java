@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -68,28 +69,40 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void seedAssets() {
+        User inspector1 = userRepository.findByUsernameIgnoreCase("inspector1")
+                .orElseThrow(() -> new IllegalStateException("Seed user inspector1 not found"));
+        User inspector2 = userRepository.findByUsernameIgnoreCase("inspector2")
+                .orElseThrow(() -> new IllegalStateException("Seed user inspector2 not found"));
+
         List<Asset> seedAssets = List.of(
-                new Asset("AST-1001", "Industrial Air Compressor A1", "TAG-8841-WH1", AssetStatus.ACTIVE, Instant.parse("2026-11-20T08:15:00Z")),
-                new Asset("AST-1002", "Backup Diesel Generator 50kVA", "TAG-8842-WH1", AssetStatus.ACTIVE, Instant.parse("2026-11-21T10:30:00Z")),
-                new Asset("AST-1003", "Cold Storage Chiller Unit #3", "TAG-8843-WH2", AssetStatus.MAINTENANCE, Instant.parse("2026-11-22T14:05:00Z")),
-                new Asset("AST-1004", "Hydraulic Forklift — Bay 4", "TAG-8844-WH1", AssetStatus.ACTIVE, Instant.parse("2026-11-23T09:45:00Z")),
-                new Asset("AST-1005", "Main Electrical Switchgear Panel", "TAG-8845-SUB", AssetStatus.ACTIVE, Instant.parse("2026-11-24T11:20:00Z")),
-                new Asset("AST-1006", "Automated Conveyor Belt Motor B", "TAG-8846-WH2", AssetStatus.RETIRED, Instant.parse("2026-10-15T16:00:00Z")),
-                new Asset("AST-1007", "Fire Suppression Pump Station", "TAG-8847-SUB", AssetStatus.ACTIVE, Instant.parse("2026-11-25T07:50:00Z")),
-                new Asset("AST-1008", "Overhead Bridge Crane (5-Ton)", "TAG-8848-WH3", AssetStatus.MAINTENANCE, Instant.parse("2026-11-26T13:10:00Z")),
-                new Asset("AST-1009", "HVAC Rooftop Air Handler #2", "TAG-8849-RF1", AssetStatus.ACTIVE, Instant.parse("2026-11-27T15:40:00Z")),
-                new Asset("AST-1010", "Server Room Precision UPS Bank", "TAG-8850-DC1", AssetStatus.ACTIVE, Instant.parse("2026-11-28T06:00:00Z"))
+                new Asset("AST-1001", "Industrial Air Compressor A1", "TAG-8841-WH1", AssetStatus.ACTIVE, Instant.parse("2026-11-20T08:15:00Z"), inspector1),
+                new Asset("AST-1002", "Backup Diesel Generator 50kVA", "TAG-8842-WH1", AssetStatus.ACTIVE, Instant.parse("2026-11-21T10:30:00Z"), inspector1),
+                new Asset("AST-1003", "Cold Storage Chiller Unit #3", "TAG-8843-WH2", AssetStatus.MAINTENANCE, Instant.parse("2026-11-22T14:05:00Z"), inspector1),
+                new Asset("AST-1004", "Hydraulic Forklift — Bay 4", "TAG-8844-WH1", AssetStatus.ACTIVE, Instant.parse("2026-11-23T09:45:00Z"), inspector1),
+                new Asset("AST-1005", "Main Electrical Switchgear Panel", "TAG-8845-SUB", AssetStatus.ACTIVE, Instant.parse("2026-11-24T11:20:00Z"), inspector1),
+                new Asset("AST-1006", "Automated Conveyor Belt Motor B", "TAG-8846-WH2", AssetStatus.RETIRED, Instant.parse("2026-10-15T16:00:00Z"), inspector2),
+                new Asset("AST-1007", "Fire Suppression Pump Station", "TAG-8847-SUB", AssetStatus.ACTIVE, Instant.parse("2026-11-25T07:50:00Z"), inspector2),
+                new Asset("AST-1008", "Overhead Bridge Crane (5-Ton)", "TAG-8848-WH3", AssetStatus.MAINTENANCE, Instant.parse("2026-11-26T13:10:00Z"), inspector2),
+                new Asset("AST-1009", "HVAC Rooftop Air Handler #2", "TAG-8849-RF1", AssetStatus.ACTIVE, Instant.parse("2026-11-27T15:40:00Z"), inspector2),
+                new Asset("AST-1010", "Server Room Precision UPS Bank", "TAG-8850-DC1", AssetStatus.ACTIVE, Instant.parse("2026-11-28T06:00:00Z"), inspector2)
         );
 
         int inserted = 0;
-        for (Asset asset : seedAssets) {
-            if (!assetRepository.existsById(asset.getId())) {
-                assetRepository.save(asset);
+        int assigned = 0;
+        for (Asset seed : seedAssets) {
+            Optional<Asset> existingOpt = assetRepository.findById(seed.getId());
+            if (existingOpt.isEmpty()) {
+                assetRepository.save(seed);
                 inserted++;
+            } else if (existingOpt.get().getAssignedToUser() == null) {
+                Asset existing = existingOpt.get();
+                existing.setAssignedToUser(seed.getAssignedToUser());
+                assetRepository.save(existing);
+                assigned++;
             }
         }
-        if (inserted > 0) {
-            log.info("Seeded {} asset record(s)", inserted);
+        if (inserted > 0 || assigned > 0) {
+            log.info("Seeded {} new asset(s) and assigned {} existing unassigned asset(s)", inserted, assigned);
         }
     }
 }

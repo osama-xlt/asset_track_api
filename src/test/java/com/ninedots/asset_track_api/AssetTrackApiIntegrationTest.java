@@ -134,38 +134,47 @@ class AssetTrackApiIntegrationTest {
     @Test
     @Order(2)
     void getAssetsSupportsPaginationAndUpdatedSinceDeltaSync() throws Exception {
-        String token = loginAndGetAccessToken("inspector1", "password123");
+        String tokenInspector1 = loginAndGetAccessToken("inspector1", "password123");
+        String tokenInspector2 = loginAndGetAccessToken("inspector2", "password123");
 
-        // Full list has all 10 seeded assets
+        // inspector1 sees only their 5 assigned assets (AST-1001..AST-1005)
         mockMvc.perform(get("/assets")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector1))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(10))
-                .andExpect(jsonPath("$.content", hasSize(10)))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.content", hasSize(5)))
                 .andExpect(jsonPath("$.content[0].id").value("AST-1001"))
                 .andExpect(jsonPath("$.content[0].serialTag").value("TAG-8841-WH1"))
                 .andExpect(jsonPath("$.content[0].status").value("ACTIVE"))
-                .andExpect(jsonPath("$.content[0].lastUpdatedAt").value("2026-11-20T08:15:00Z"));
+                .andExpect(jsonPath("$.content[0].lastUpdatedAt").value("2026-11-20T08:15:00Z"))
+                .andExpect(jsonPath("$.content[0].assignedToUserId").value("11111111-1111-1111-1111-111111111111"));
 
-        // Pagination: page=0, size=4 -> 4 items, hasNext=true, totalPages=3
+        // inspector2 sees only their 5 assigned assets (AST-1006..AST-1010)
+        mockMvc.perform(get("/assets")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector2))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.content[*].id", containsInAnyOrder("AST-1006", "AST-1007", "AST-1008", "AST-1009", "AST-1010")));
+
+        // Pagination for inspector1: page=0, size=2 -> 2 items, hasNext=true, totalPages=3
         mockMvc.perform(get("/assets")
                         .param("page", "0")
-                        .param("size", "4")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector1))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(4)))
+                .andExpect(jsonPath("$.content", hasSize(2)))
                 .andExpect(jsonPath("$.page").value(0))
-                .andExpect(jsonPath("$.size").value(4))
+                .andExpect(jsonPath("$.size").value(2))
                 .andExpect(jsonPath("$.totalPages").value(3))
                 .andExpect(jsonPath("$.hasNext").value(true));
 
-        // Delta sync: updatedSince=2026-11-24T11:20:00Z -> AST-1007, AST-1008, AST-1009, AST-1010
+        // Delta sync for inspector2: updatedSince=2026-11-26T13:10:00Z -> AST-1009, AST-1010
         mockMvc.perform(get("/assets")
-                        .param("updatedSince", "2026-11-24T11:20:00Z")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .param("updatedSince", "2026-11-26T13:10:00Z")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenInspector2))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(4))
-                .andExpect(jsonPath("$.content[*].id", containsInAnyOrder("AST-1007", "AST-1008", "AST-1009", "AST-1010")));
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].id", containsInAnyOrder("AST-1009", "AST-1010")));
     }
 
     @Test

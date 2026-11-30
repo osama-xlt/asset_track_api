@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +34,7 @@ public class AssetService {
 
     @Transactional(readOnly = true)
     public PagedResponse<AssetResponse> getAssets(
+            UUID assignedUserId,
             int page,
             int size,
             String sortBy,
@@ -55,9 +57,9 @@ public class AssetService {
         Page<Asset> assetsPage;
         if (updatedSinceRaw != null && !updatedSinceRaw.isBlank()) {
             Instant updatedSince = parseIsoUtcTimestamp(updatedSinceRaw.trim(), "updatedSince");
-            assetsPage = assetRepository.findByLastUpdatedAtAfter(updatedSince, pageable);
+            assetsPage = assetRepository.findByAssignedToUser_IdAndLastUpdatedAtAfter(assignedUserId, updatedSince, pageable);
         } else {
-            assetsPage = assetRepository.findAll(pageable);
+            assetsPage = assetRepository.findByAssignedToUser_Id(assignedUserId, pageable);
         }
 
         return PagedResponse.from(assetsPage.map(AssetResponse::from));

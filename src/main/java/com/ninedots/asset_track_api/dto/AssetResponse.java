@@ -4,13 +4,15 @@ import com.ninedots.asset_track_api.model.Asset;
 import com.ninedots.asset_track_api.model.AssetStatus;
 
 import java.time.Instant;
+import java.util.UUID;
 
 public record AssetResponse(
         String id,
         String name,
         String serialTag,
         AssetStatus status,
-        Instant lastUpdatedAt
+        Instant lastUpdatedAt,
+        UUID assignedToUserId
 ) {
     public static AssetResponse from(Asset asset) {
         return new AssetResponse(
@@ -18,7 +20,8 @@ public record AssetResponse(
                 asset.getName(),
                 asset.getSerialTag(),
                 asset.getStatus(),
-                asset.getLastUpdatedAt()
+                asset.getLastUpdatedAt(),
+                asset.getAssignedToUser() != null ? asset.getAssignedToUser().getId() : null
         );
     }
 }

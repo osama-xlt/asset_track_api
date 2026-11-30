@@ -4,8 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,7 +23,8 @@ import java.time.Instant;
         name = "assets",
         indexes = {
                 @Index(name = "idx_assets_last_updated_at", columnList = "last_updated_at"),
-                @Index(name = "idx_assets_serial_tag", columnList = "serial_tag", unique = true)
+                @Index(name = "idx_assets_serial_tag", columnList = "serial_tag", unique = true),
+                @Index(name = "idx_assets_assigned_to_user_id", columnList = "assigned_to_user_id")
         }
 )
 @Getter
@@ -46,4 +50,8 @@ public class Asset {
 
     @Column(name = "last_updated_at", nullable = false)
     private Instant lastUpdatedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_to_user_id")
+    private User assignedToUser;
 }
