@@ -2,6 +2,8 @@
 
 Lightweight offline-sync-ready RESTful API for the **AssetTrack Field Audit MVP**, built with Java 21, Spring Boot 4.2, Spring Security OAuth2 Resource Server (JWT), and Spring Data JPA.
 
+Also setup Postgresql with database named assettrackdb
+
 ## Seed Credentials
 
 Two inspector accounts are seeded automatically on startup:
